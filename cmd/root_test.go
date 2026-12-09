@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"io"
 	"os"
@@ -32,16 +31,13 @@ func TestProviderLoggingLevels(t *testing.T) {
 			t.Setenv("DEVSY_LOG_LEVEL", tc.level)
 			t.Setenv("DEVSY_LOG_FORMAT", "auto")
 			t.Setenv("TOKEN", "digitalocean-secret-canary")
+			traceLevel, _ := log.LevelFromString(log.LevelTraceName)
 			output := captureProviderDiagnostics(t, func() {
-				log.Trace("trace")
+				log.Underlying().Log(traceLevel, "trace")
 				log.Debug("debug")
 				log.Info("info")
 				log.Warn("warn")
-				log.ErrorContext(
-					context.Background(),
-					"error digitalocean-secret-canary",
-					log.AttrProvider("digitalocean"),
-				)
+				log.Errorw("error digitalocean-secret-canary", "provider", "digitalocean")
 			})
 			if bytes.Contains(output, []byte("digitalocean-secret-canary")) {
 				t.Fatal("diagnostics contain the provider token")
@@ -121,7 +117,8 @@ func diagnosticLevels(t *testing.T, output []byte) []string {
 			(record.Provider != "digitalocean" || !strings.Contains(record.Message, testErrorLevel)) {
 			t.Fatal("error diagnostic lost its message or attribute")
 		}
-		levels = append(levels, record.Level)
+		// Released Core encodes trace as "Level(-2)", so each probe message names its level.
+		levels = append(levels, strings.Fields(record.Message)[0])
 	}
 	return levels
 }
