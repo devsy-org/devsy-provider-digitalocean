@@ -14,6 +14,9 @@ import (
 
 const testErrorLevel = "error"
 
+// Released Core has no trace helper; zap renders its trace level as "Level(-2)".
+var traceLevel, _ = log.LevelFromString(log.LevelTraceName)
+
 func TestProviderLoggingLevels(t *testing.T) {
 	for _, tc := range []struct {
 		level string
@@ -31,7 +34,6 @@ func TestProviderLoggingLevels(t *testing.T) {
 			t.Setenv("DEVSY_LOG_LEVEL", tc.level)
 			t.Setenv("DEVSY_LOG_FORMAT", "auto")
 			t.Setenv("TOKEN", "digitalocean-secret-canary")
-			traceLevel, _ := log.LevelFromString(log.LevelTraceName)
 			output := captureProviderDiagnostics(t, func() {
 				log.Underlying().Log(traceLevel, "trace")
 				log.Debug("debug")
@@ -117,10 +119,16 @@ func diagnosticLevels(t *testing.T, output []byte) []string {
 			(record.Provider != "digitalocean" || !strings.Contains(record.Message, testErrorLevel)) {
 			t.Fatal("error diagnostic lost its message or attribute")
 		}
-		// Released Core encodes trace as "Level(-2)", so each probe message names its level.
-		levels = append(levels, strings.Fields(record.Message)[0])
+		levels = append(levels, diagnosticLevelName(record.Level))
 	}
 	return levels
+}
+
+func diagnosticLevelName(level string) string {
+	if level == traceLevel.String() {
+		return log.LevelTraceName
+	}
+	return level
 }
 
 func captureProviderDiagnostics(t *testing.T, emit func()) []byte {
